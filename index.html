@@ -110,22 +110,20 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
   padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer;
 }
 .up-btn:hover { background: var(--accent-2); color: #fff; }
-.dict-box {
+.choice-box {
   background: var(--surface-2); border: 2px solid var(--border); border-radius: 16px;
-  padding: 24px 20px; text-align: center;
+  padding: 22px 20px; margin-top: 8px;
 }
-.dict-input {
-  width: 100%; max-width: 520px; padding: 12px 14px; border-radius: 10px;
-  border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
-  font-size: 17px; text-align: center; outline: none; margin: 12px auto 8px; display: block;
+.choice-head {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  font-size: 13px; color: var(--muted); margin-bottom: 12px;
 }
-.dict-input:focus { border-color: var(--accent); }
-.accent-keys { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
-.akey {
-  border: 1px solid var(--border); background: var(--surface); color: var(--text);
-  min-width: 34px; padding: 6px 9px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px;
+.choice-prompt {
+  text-align: center; padding: 14px 10px 18px;
 }
-.akey:hover { border-color: var(--accent); color: var(--accent); }
+.choice-word {
+  font-size: 26px; font-weight: 800; color: var(--accent); line-height: 1.35;
+}
 .match-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;
 }
@@ -416,7 +414,7 @@ summary { cursor: pointer; font-weight: 700; color: var(--accent-2); outline: no
   <button class="tab-btn" id="tab-menu" onclick="toggleSidebar()"><span class="tab-ico">📚</span><span>目录</span></button>
   <button class="tab-btn" id="tab-read" onclick="openLastChapter()"><span class="tab-ico">📖</span><span>教材</span></button>
   <button class="tab-btn" id="tab-fc" onclick="openSection('tool-flashcards')"><span class="tab-ico">🃏</span><span>闪卡</span></button>
-  <button class="tab-btn" id="tab-dict" onclick="openSection('tool-dictado')"><span class="tab-ico">🎧</span><span>听写</span></button>
+  <button class="tab-btn" id="tab-choice" onclick="openSection('tool-choice')"><span class="tab-ico">📝</span><span>选择</span></button>
   <button class="tab-btn" id="tab-quiz" onclick="openSection('tool-quiz')"><span class="tab-ico">✅</span><span>自测</span></button>
   <button class="tab-btn" id="tab-sync" onclick="openSection('tool-sync')"><span class="tab-ico">👥</span><span>成员</span></button>
 </nav>
@@ -480,10 +478,12 @@ const STATE = {
   quizLevel: 'ALL',
   quizUnit: 'ALL',
   quizOnlyWrong: false,
-  dictLevel: 'A1',
-  dictUnit: 'U0',
-  dictIdx: 0,
-  dictChecked: null,
+  choiceLevel: 'A1',
+  choiceUnit: 'U0',
+  choiceMode: 'es2zh',
+  choiceQuestions: [],
+  choiceIdx: 0,
+  choiceFinished: false,
   matchLevel: 'A1',
   matchUnit: 'U0',
   matchPairs: [],
@@ -730,7 +730,7 @@ function renderSidebar() {
   }
   groups.push(['互动练习中心', [
     { id: 'tool-flashcards', badge: '闪卡', title: `全阶词汇闪卡 (${BOOK.flashcards.length})` },
-    { id: 'tool-dictado', badge: '听写', title: '🎧 听音拼写训练 (Dictado)' },
+    { id: 'tool-choice', badge: '选择', title: '📝 章节词义选择题' },
     { id: 'tool-match', badge: '配对', title: '🧩 西中词义闪电配对' },
     { id: 'tool-quiz', badge: '自测', title: `全阶语法测验 (${BOOK.quizzes.length}题)` },
     { id: 'tool-sync', badge: '成员', title: '👥 家庭成员与防串号同步' }
@@ -757,12 +757,12 @@ function toggleDone(id) {
 }
 
 function updateMobileTabs() {
-  ['tab-read','tab-fc','tab-dict','tab-quiz','tab-sync'].forEach(t => {
+  ['tab-read','tab-fc','tab-choice','tab-quiz','tab-sync'].forEach(t => {
     const el = document.getElementById(t);
     if (el) el.classList.remove('active');
   });
   if (STATE.current === 'tool-flashcards') document.getElementById('tab-fc')?.classList.add('active');
-  else if (STATE.current === 'tool-dictado' || STATE.current === 'tool-match') document.getElementById('tab-dict')?.classList.add('active');
+  else if (STATE.current === 'tool-choice' || STATE.current === 'tool-match') document.getElementById('tab-choice')?.classList.add('active');
   else if (STATE.current === 'tool-quiz') document.getElementById('tab-quiz')?.classList.add('active');
   else if (STATE.current === 'tool-sync') document.getElementById('tab-sync')?.classList.add('active');
   else document.getElementById('tab-read')?.classList.add('active');
@@ -771,13 +771,14 @@ function updateMobileTabs() {
 function jumpUnitPractice(tool, utag) {
   const lv = itemLevel(utag);
   if (tool === 'tool-flashcards') { STATE.fcLevel = lv; STATE.fcUnit = utag; STATE.fcIdx = 0; STATE.fcFlipped = false; }
-  else if (tool === 'tool-dictado') { STATE.dictLevel = lv; STATE.dictUnit = utag; STATE.dictIdx = 0; STATE.dictChecked = null; }
+  else if (tool === 'tool-choice') { STATE.choiceLevel = lv; STATE.choiceUnit = utag; STATE.choiceQuestions = []; STATE.choiceIdx = 0; STATE.choiceFinished = false; }
   else if (tool === 'tool-match') { STATE.matchLevel = lv; STATE.matchUnit = utag; STATE.matchPairs = []; }
   else if (tool === 'tool-quiz') { STATE.quizLevel = lv; STATE.quizUnit = utag; STATE.quizOnlyWrong = false; }
   openSection(tool);
 }
 
 function openSection(id, keepScroll) {
+  if (id === 'tool-dictado') id = 'tool-choice';
   STATE.current = id;
   if (!id.startsWith('tool-')) {
     STATE.lastChapter = id;
@@ -793,7 +794,7 @@ function openSection(id, keepScroll) {
   updateMobileTabs();
 
   if (id === 'tool-flashcards') { renderFlashcards(); return; }
-  if (id === 'tool-dictado') { renderDictado(); return; }
+  if (id === 'tool-choice') { renderChoice(!STATE.choiceQuestions.length); return; }
   if (id === 'tool-match') { renderMatch(true); return; }
   if (id === 'tool-quiz') { renderQuiz(); return; }
   if (id === 'tool-sync') { renderSync(); return; }
@@ -821,7 +822,7 @@ function openSection(id, keepScroll) {
       <div class="unit-practice-bar">
         <span style="font-size:13px;font-weight:800;color:var(--accent-2);">⚡ 本单元实战练习：</span>
         <button class="up-btn" onclick="jumpUnitPractice('tool-flashcards','${sec.utag}')">🃏 闪卡 (${fcCnt}张)</button>
-        <button class="up-btn" onclick="jumpUnitPractice('tool-dictado','${sec.utag}')">🎧 听写拼写</button>
+        <button class="up-btn" onclick="jumpUnitPractice('tool-choice','${sec.utag}')">📝 章节选择 (${fcCnt}题)</button>
         <button class="up-btn" onclick="jumpUnitPractice('tool-match','${sec.utag}')">🧩 词义速配</button>
         <button class="up-btn" onclick="jumpUnitPractice('tool-quiz','${sec.utag}')">✅ 语法测验 (${qzCnt}题)</button>
       </div>`;
@@ -924,111 +925,186 @@ function bindCardSwipe() {
   });
 }
 
-// ===== Dictado Listening & Spelling Practice =====
-function getDictCards() {
-  let arr = BOOK.flashcards.filter(c => itemLevel(c.u) === STATE.dictLevel);
-  if (STATE.dictUnit !== 'ALL') arr = arr.filter(c => c.u === STATE.dictUnit);
-  // Prefer single clean Spanish items (take first part before " / " or " vs " as expected target)
-  return arr;
-}
-
 function cleanDictTarget(es) {
   return es.split(/\s+(?:\/|vs)\s+/)[0].replace(/\(.*?\)/g, '').trim();
 }
 
-function normEs(s, stripAccents) {
-  let x = (s || '').toLowerCase().replace(/[¡!¿?.,;:"«»()]/g, '').replace(/\s+/g, ' ').trim();
-  if (stripAccents) x = x.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return x;
-}
-
-function insertAccentChar(ch) {
-  const inp = document.getElementById('dictInput');
-  if (!inp) return;
-  const start = inp.selectionStart ?? inp.value.length;
-  const end = inp.selectionEnd ?? inp.value.length;
-  inp.value = inp.value.slice(0, start) + ch + inp.value.slice(end);
-  inp.focus();
-  inp.setSelectionRange(start + ch.length, start + ch.length);
-}
-
-function setDictLevel(lv) {
-  STATE.dictLevel = lv;
-  const firstU = BOOK.flashcards.find(c => itemLevel(c.u) === lv)?.u || 'ALL';
-  STATE.dictUnit = firstU;
-  STATE.dictIdx = 0;
-  STATE.dictChecked = null;
-  renderDictado();
-}
-function setDictUnit(u) { STATE.dictUnit = u; STATE.dictIdx = 0; STATE.dictChecked = null; renderDictado(); }
-
-function checkDictado() {
-  const cards = getDictCards();
-  const card = cards[STATE.dictIdx];
-  const target = cleanDictTarget(card.es);
-  const val = (document.getElementById('dictInput')?.value || '').trim();
-  if (!val) { showToast('请先输入你听到的西语内容'); return; }
-  if (normEs(val, false) === normEs(target, false)) {
-    STATE.dictChecked = { status: 'perfect', target, val };
-  } else if (normEs(val, true) === normEs(target, true)) {
-    STATE.dictChecked = { status: 'accent', target, val };
-  } else {
-    STATE.dictChecked = { status: 'wrong', target, val };
+// ===== Per-Chapter Multiple-Choice Practice =====
+function buildChoiceRound(customCards) {
+  let pool = customCards;
+  if (!pool) {
+    pool = BOOK.flashcards.filter(c => itemLevel(c.u) === STATE.choiceLevel);
+    if (STATE.choiceUnit !== 'ALL') pool = pool.filter(c => c.u === STATE.choiceUnit);
+    pool = [...pool].sort(() => Math.random() - 0.5);
+    if (STATE.choiceUnit === 'ALL' && pool.length > 12) pool = pool.slice(0, 12);
   }
-  renderDictado();
+  const unitPool = BOOK.flashcards.filter(c => c.u === STATE.choiceUnit);
+  const levelPool = BOOK.flashcards.filter(c => itemLevel(c.u) === STATE.choiceLevel);
+  const mode = STATE.choiceMode;
+  const keyField = mode === 'zh2es' ? 'es' : 'zh';
+
+  STATE.choiceQuestions = pool.map(card => {
+    const correctVal = card[keyField];
+    const distractors = [];
+    const seen = new Set([correctVal]);
+    const candidates = [
+      ...[...unitPool].sort(() => Math.random() - 0.5),
+      ...[...levelPool].sort(() => Math.random() - 0.5),
+      ...[...BOOK.flashcards].sort(() => Math.random() - 0.5)
+    ];
+    for (const cand of candidates) {
+      const v = cand[keyField];
+      if (!seen.has(v)) {
+        seen.add(v);
+        distractors.push(v);
+        if (distractors.length === 3) break;
+      }
+    }
+    const opts = [correctVal, ...distractors].sort(() => Math.random() - 0.5);
+    return { card, opts, ans: opts.indexOf(correctVal), picked: null };
+  });
+  STATE.choiceIdx = 0;
+  STATE.choiceFinished = false;
 }
 
-function stepDict(d) {
-  const cards = getDictCards();
-  STATE.dictIdx = (STATE.dictIdx + d + cards.length) % cards.length;
-  STATE.dictChecked = null;
-  renderDictado();
+function setChoiceLevel(lv) {
+  STATE.choiceLevel = lv;
+  STATE.choiceUnit = BOOK.flashcards.find(c => itemLevel(c.u) === lv)?.u || 'ALL';
+  renderChoice(true);
+}
+function setChoiceUnit(u) { STATE.choiceUnit = u; renderChoice(true); }
+function setChoiceMode(m) { STATE.choiceMode = m; renderChoice(true); }
+
+function pickChoiceOpt(oi) {
+  const q = STATE.choiceQuestions[STATE.choiceIdx];
+  if (!q || q.picked !== null) return;
+  q.picked = oi;
+  speakEs(cleanDictTarget(q.card.es));
+  renderChoice(false);
 }
 
-function renderDictado() {
+function stepChoice(d) {
+  if (d > 0 && STATE.choiceIdx >= STATE.choiceQuestions.length - 1) {
+    STATE.choiceFinished = true;
+    renderChoice(false);
+    return;
+  }
+  STATE.choiceIdx = Math.max(0, Math.min(STATE.choiceQuestions.length - 1, STATE.choiceIdx + d));
+  renderChoice(false);
+}
+
+function retryWrongChoices() {
+  const wrongCards = STATE.choiceQuestions
+    .filter(q => q.picked !== null && q.picked !== q.ans)
+    .map(q => q.card);
+  if (!wrongCards.length) { renderChoice(true); return; }
+  buildChoiceRound(wrongCards.sort(() => Math.random() - 0.5));
+  renderChoice(false);
+}
+
+function renderChoice(resetRound) {
+  if (resetRound || !STATE.choiceQuestions.length) buildChoiceRound();
   const levels = ['A1', 'A2', 'B1', 'B2'];
-  const lvChips = levels.map(lv => `<button class="chip ${STATE.dictLevel === lv ? 'active' : ''}" onclick="setDictLevel('${lv}')">${lv}</button>`).join('');
-  const uList = Array.from(new Set(BOOK.flashcards.filter(c => itemLevel(c.u) === STATE.dictLevel).map(c => c.u)));
-  const uChips = `<button class="chip ${STATE.dictUnit === 'ALL' ? 'active' : ''}" onclick="setDictUnit('ALL')">${STATE.dictLevel} 全部</button>`
-    + uList.map(u => `<button class="chip ${STATE.dictUnit === u ? 'active' : ''}" onclick="setDictUnit('${u}')">${u}</button>`).join('');
+  const lvChips = levels.map(lv => `<button class="chip ${STATE.choiceLevel === lv ? 'active' : ''}" onclick="setChoiceLevel('${lv}')">${lv}</button>`).join('');
+  const uList = Array.from(new Set(BOOK.flashcards.filter(c => itemLevel(c.u) === STATE.choiceLevel).map(c => c.u)));
+  const uChips = `<button class="chip ${STATE.choiceUnit === 'ALL' ? 'active' : ''}" onclick="setChoiceUnit('ALL')">${STATE.choiceLevel} 综合抽测(12题)</button>`
+    + uList.map(u => `<button class="chip ${STATE.choiceUnit === u ? 'active' : ''}" onclick="setChoiceUnit('${u}')">${u}</button>`).join('');
 
-  const cards = getDictCards();
-  if (!cards.length) return;
-  if (STATE.dictIdx >= cards.length) STATE.dictIdx = 0;
-  const card = cards[STATE.dictIdx];
-  const target = cleanDictTarget(card.es);
-  const safeTarget = target.replace(/'/g, "\\'");
-  const keys = ['á','é','í','ó','ú','ü','ñ','¿','¡'].map(ch => `<button type="button" class="akey" onclick="insertAccentChar('${ch}')">${ch}</button>`).join('');
+  const modes = [
+    ['es2zh', '🇪🇸 看西选义'],
+    ['zh2es', '🇨🇳 看中选西'],
+    ['audio2zh', '🔊 听音选义']
+  ];
+  const modeChips = modes.map(([m, label]) => `<button class="chip ${STATE.choiceMode === m ? 'active' : ''}" onclick="setChoiceMode('${m}')">${label}</button>`).join('');
 
-  let fb = '';
-  if (STATE.dictChecked) {
-    const c = STATE.dictChecked;
-    if (c.status === 'perfect') fb = `<div class="callout" style="border-color:var(--accent-2);background:var(--accent-2-soft);">🎉 <strong>完全正确！</strong> 标准答案：<strong>${c.target}</strong><br><small>💡 ${card.note}</small></div>`;
-    else if (c.status === 'accent') fb = `<div class="callout" style="border-color:var(--gold);">👍 <strong>拼写基本对了，注意重音符号或 ñ！</strong><br>你的输入：<code>${c.val}</code> → 标准答案：<strong>${c.target}</strong></div>`;
-    else fb = `<div class="callout">❌ <strong>再核对一下拼写：</strong><br>你的输入：<code>${c.val}</code><br>标准答案：<strong>${c.target}</strong><br><small>💡 ${card.note}</small></div>`;
+  const total = STATE.choiceQuestions.length;
+  const answered = STATE.choiceQuestions.filter(q => q.picked !== null).length;
+  const correctCnt = STATE.choiceQuestions.filter(q => q.picked === q.ans).length;
+
+  let bodyHtml = '';
+  if (STATE.choiceFinished) {
+    const pct = total ? Math.round((correctCnt / total) * 100) : 0;
+    const wrongList = STATE.choiceQuestions.filter(q => q.picked !== q.ans);
+    const wrongRows = wrongList.map(q => {
+      const safeEs = cleanDictTarget(q.card.es).replace(/'/g, "\\'");
+      return `<tr><td><span class="es-speak" onclick="speakEs('${safeEs}')"><strong>${q.card.es}</strong><span class="spk-ico">🔊</span></span></td><td>${q.card.zh}</td><td>${q.card.note}</td></tr>`;
+    }).join('');
+    bodyHtml = `
+      <div class="choice-box" style="text-align:center;">
+        <div style="font-size:40px;line-height:1.1;">${pct >= 80 ? '🏆' : pct >= 60 ? '👍' : '💪'}</div>
+        <h2 style="margin:10px 0 6px;border:none;">本章节选择题完成！</h2>
+        <div style="font-size:18px;font-weight:800;color:var(--accent);">得分：${correctCnt} / ${total} 题（正确率 ${pct}%）</div>
+        <div class="fc-actions" style="margin-top:16px;">
+          ${wrongList.length ? `<button class="btn-primary" onclick="retryWrongChoices()">🎯 重做错题 (${wrongList.length}题)</button>` : ''}
+          <button class="btn-green" onclick="renderChoice(true)">🔄 再练一轮</button>
+        </div>
+        ${wrongList.length ? `<div style="text-align:left;margin-top:18px;"><h3>📌 本轮错题复盘（点击西语可朗读）</h3><div class="tbl-wrap"><table><thead><tr><th>西语</th><th>中文</th><th>记忆要点</th></tr></thead><tbody>${wrongRows}</tbody></table></div></div>` : `<div class="callout" style="border-color:var(--accent-2);background:var(--accent-2-soft);margin-top:16px;text-align:left;">🎉 全对通关！本章节核心表达已稳稳拿下！</div>`}
+      </div>`;
+  } else {
+    const q = STATE.choiceQuestions[STATE.choiceIdx];
+    const safeEs = cleanDictTarget(q.card.es).replace(/'/g, "\\'");
+    let promptHtml = '';
+    if (STATE.choiceMode === 'es2zh') {
+      promptHtml = `
+        <div class="choice-word">${q.card.es}</div>
+        <div style="margin-top:10px;"><button class="ctrl-btn" onclick="speakEs('${safeEs}')">🔊 听西语发音</button></div>`;
+    } else if (STATE.choiceMode === 'zh2es') {
+      promptHtml = `
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:4px;">请选择对应的西班牙语表达：</div>
+        <div class="choice-word" style="color:var(--text);">${q.card.zh}</div>`;
+    } else {
+      promptHtml = `
+        <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">点击下方按钮听发音（右上角可切 0.5x / 0.75x / 1.0x），选出正确中文意思：</div>
+        <button class="btn-primary" onclick="speakEs('${safeEs}')">🔊 播放西语朗读</button>
+        ${q.picked !== null ? `<div style="margin-top:10px;font-size:19px;font-weight:800;color:var(--accent);">${q.card.es}</div>` : ''}`;
+    }
+
+    const optsHtml = q.opts.map((opt, oi) => {
+      let cls = '';
+      if (q.picked !== null) {
+        if (oi === q.ans) cls = 'correct';
+        else if (oi === q.picked) cls = 'wrong';
+      }
+      return `<button class="quiz-opt ${cls}" onclick="pickChoiceOpt(${oi})"><strong>${String.fromCharCode(65 + oi)}.</strong> ${opt}</button>`;
+    }).join('');
+
+    let fbHtml = '';
+    if (q.picked !== null) {
+      const isOk = q.picked === q.ans;
+      fbHtml = `
+        <div class="callout" style="margin-top:14px;border-color:${isOk ? 'var(--accent-2)' : 'var(--accent)'};background:${isOk ? 'var(--accent-2-soft)' : 'var(--accent-soft)'};">
+          <strong>${isOk ? '✅ 回答正确！' : '❌ 答错了，正确答案是 ' + String.fromCharCode(65 + q.ans) + '。'}</strong>
+          <div><strong>${q.card.es}</strong> — ${q.card.zh}</div>
+          <small style="color:var(--muted);">💡 ${q.card.note}</small>
+        </div>`;
+    }
+
+    const isLast = STATE.choiceIdx >= total - 1;
+    bodyHtml = `
+      <div class="choice-box">
+        <div class="choice-head">
+          <span><strong>${q.card.u}</strong> · 第 <strong>${STATE.choiceIdx + 1} / ${total}</strong> 题</span>
+          <span>已答 ${answered} · 正确 <strong style="color:var(--accent-2);">${correctCnt}</strong></span>
+        </div>
+        <div class="progress-bar" style="margin-bottom:14px;"><div class="progress-fill" style="width:${Math.round(((STATE.choiceIdx + 1) / Math.max(1, total)) * 100)}%"></div></div>
+        <div class="choice-prompt">${promptHtml}</div>
+        <div class="quiz-opts">${optsHtml}</div>
+        ${fbHtml}
+        <div class="fc-actions">
+          <button class="btn-outline" onclick="stepChoice(-1)" ${STATE.choiceIdx === 0 ? 'disabled style="opacity:0.45;"' : ''}>← 上一题</button>
+          <button class="btn-primary" onclick="stepChoice(1)">${isLast ? '🏆 查看本轮成绩' : '下一题 →'}</button>
+          <button class="btn-outline" onclick="renderChoice(true)">🔄 重新洗牌</button>
+        </div>
+      </div>`;
   }
 
   document.getElementById('contentArea').innerHTML = `
-    <h1>🎧 听音拼写训练（Dictado）</h1>
-    <p style="color:var(--muted);">听西语发音并对照中文提示拼写出正确西语（右上角可切 <strong>0.5x / 0.75x / 1.0x</strong> 语速）；下方自带西语重音符号软键盘，手机/电脑免切输入法！</p>
+    <h1>📝 章节词义选择题（每章专属四选一）</h1>
+    <p style="color:var(--muted);">按教材章节逐一刷题，支持 <strong>看西选义 / 看中选西 / 听音选义</strong> 三种题型，每选完一题自动朗读并附记忆要点，结束后可一键只重做错题！</p>
+    <div class="filter-bar">${modeChips}</div>
     <div class="filter-bar">${lvChips}</div>
     <div class="filter-bar">${uChips}</div>
-    <div class="dict-box">
-      <div style="font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px;">${card.u} · 第 ${STATE.dictIdx + 1} / ${cards.length} 题</div>
-      <div style="font-size:20px;font-weight:800;margin-bottom:12px;">${card.zh}</div>
-      <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <button class="btn-primary" onclick="speakEs('${safeTarget}')">🔊 播放西语朗读</button>
-        <button class="btn-outline" onclick="showToast('提示首字母：' + '${safeTarget}'.slice(0, Math.min(4, '${safeTarget}'.length)) + '…')">💡 首字母提示</button>
-      </div>
-      <input id="dictInput" class="dict-input" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="在此输入听到的西班牙语..." value="${STATE.dictChecked ? STATE.dictChecked.val.replace(/"/g,'&quot;') : ''}" onkeydown="if(event.key==='Enter') checkDictado()">
-      <div class="accent-keys">${keys}</div>
-      <div class="fc-actions">
-        <button class="btn-outline" onclick="stepDict(-1)">← 上一题</button>
-        <button class="btn-green" onclick="checkDictado()">✅ 核对拼写</button>
-        <button class="btn-outline" onclick="stepDict(1)">下一题 →</button>
-      </div>
-      ${fb}
-    </div>
+    ${bodyHtml}
   `;
 }
 
