@@ -1,4 +1,4 @@
-const CACHE_NAME = 'spanish-textbook-v3';
+const CACHE_NAME = 'spanish-textbook-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
