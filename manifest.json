@@ -1,7 +1,7 @@
 {
-  "name": "西语自学教材 · Aula Plus A1+A2",
+  "name": "西语自学教材 · Aula Plus A1–B2",
   "short_name": "西语教材",
-  "description": "西班牙语零基础完整自学教材（CEFR A1+A2 双册精编 + 点读发音 + 词汇闪卡 + 互动自测）",
+  "description": "西班牙语零基础到中高级完整自学教材（CEFR A1–B2.2 全五册 44 单元 + 点读发音 + 词汇闪卡 + 互动自测 + DELE 模拟卷）",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#faf7f2",
